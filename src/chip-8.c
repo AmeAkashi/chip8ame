@@ -3,7 +3,7 @@
 #include <sys/types.h>
 #include "chip-8.h"
 
-int read_rom(char *filepath, Chip8 *chip8) {
+int read_rom(char *filepath, struct Chip8 *chip8) {
     FILE *fp = fopen(filepath, "rb");
 
     if (fp == NULL) {
@@ -54,7 +54,7 @@ int read_rom(char *filepath, Chip8 *chip8) {
     return 0;
 }
 
-int load_font(Chip8 *chip8) {
+int load_font(struct Chip8 *chip8) {
     uint8_t fonts[80] =
         {
             0xF0, 0x90, 0x90, 0x90, 0xF0,
@@ -82,29 +82,23 @@ int load_font(Chip8 *chip8) {
     return 0;
 }
 
-int chip8_cycle(Chip8 *chip8, Display_State *display, SDL_Renderer *renderer) {
+int chip8_cycle(struct Chip8 *chip8, struct Display *display, SDL_Renderer *renderer, SDL_Texture *texture) {
     uint16_t opcode = chip8->memory[chip8->pc];
     opcode = (opcode << 8) | chip8->memory[chip8->pc + 1];
 
     chip8->pc += 2;
 
-    uint8_t X = (opcode >> 8) & 0xF;      // 2nd nibble of opcode
-    uint8_t Y = (opcode >> 4) & 0xF;      // 3rd nibble of opcode
-    uint8_t N = opcode & 0xF;             // 4th nibble of opcode
-    uint8_t NN = opcode & 0xFF;           // 3rd and 4th nibble of opcode
-    uint16_t NNN = opcode & 0xFFF;        // 2nd, 3rd and 4th nibble of opcode
+    uint8_t X = (opcode >> 8) & 0xF;      // 2nd nibble of the opcode
+    uint8_t Y = (opcode >> 4) & 0xF;      // 3rd nibble of the opcode
+    uint8_t N = opcode & 0xF;             // 4th nibble of the opcode
+    uint8_t NN = opcode & 0xFF;           // 3rd and 4th nibble of the opcode
+    uint16_t NNN = opcode & 0xFFF;        // 2nd, 3rd and 4th nibble of the opcode
 
     switch ((opcode >> 12) & 0xF) {
         case 0x0:
             switch (NNN) {
                 case 0x0E0:
-                    SDL_SetRenderDrawColor(renderer,
-                                           display->bg_color[0],
-                                           display->bg_color[1],
-                                           display->bg_color[2],
-                                           display->bg_color[3]);
-
-                    SDL_RenderClear(renderer);
+                    clear_display(display, renderer);
                     break;
 
                 case 0x0EE:
@@ -141,8 +135,8 @@ int chip8_cycle(Chip8 *chip8, Display_State *display, SDL_Renderer *renderer) {
 
         case 0xD:
             if (chip8->I + N > 4094) {
-                fprintf(stderr, "Invalid address value at address register I\n");
-                return -1;
+                fprintf(stderr, "Invalid draw opcode: %.4X\n", opcode);
+                return 1;
             }
 
             chip8->V[0xF] = 0;
@@ -163,22 +157,6 @@ int chip8_cycle(Chip8 *chip8, Display_State *display, SDL_Renderer *renderer) {
 
                     *disp_pixel ^= sprite_pixel;
 
-                    if (*disp_pixel == 0) {
-                        SDL_SetRenderDrawColor(renderer,
-                                               display->bg_color[0],
-                                               display->bg_color[1],
-                                               display->bg_color[2],
-                                               display->bg_color[3]);
-                    } else {
-                        SDL_SetRenderDrawColor(renderer,
-                                               display->fg_color[0],
-                                               display->fg_color[1],
-                                               display->fg_color[2],
-                                               display->fg_color[3]);
-                    }
-
-                    SDL_RenderDrawPoint(renderer, x, y);
-
                     x++;
 
                     if (x >= display->width) {
@@ -195,6 +173,10 @@ int chip8_cycle(Chip8 *chip8, Display_State *display, SDL_Renderer *renderer) {
                 x = chip8->V[X] % 64;
             }
 
+            if (update_display(display, renderer, texture) != 0) {
+                return 2;
+            }
+
             break;
 
         default:
@@ -208,33 +190,64 @@ int chip8_cycle(Chip8 *chip8, Display_State *display, SDL_Renderer *renderer) {
     }
 
     if (chip8->pc > 4094) {
+        fprintf(stderr, "The program counter holds invalid memory address: %.4X\n", chip8->pc);
         return 1;
     }
 
     return 0;
 }
 
-int update_display(Display_State *display, SDL_Renderer *renderer) {
+int update_display(struct Display *display, SDL_Renderer *renderer, SDL_Texture *texture) {
+    uint32_t pixels[2048];
+    
+    uint32_t bg_col = (uint32_t)display->bg_color[3] << 24 |
+        (uint32_t)display->bg_color[0] << 16 |
+        (uint32_t)display->bg_color[1] << 8 |
+        (uint32_t)display->bg_color[2];
+
+    uint32_t fg_col = (uint32_t)display->fg_color[3] << 24 |
+        (uint32_t)display->fg_color[0] << 16 |
+        (uint32_t)display->fg_color[1] << 8 |
+        (uint32_t)display->fg_color[2];
+
     for (int i = 0; i < 2048; i++) {
-        int x = i % display->width;
-        int y = i / display->width;
-
-        if (display->buffer[i] == 0) {
-            SDL_SetRenderDrawColor(renderer,
-                                   display->bg_color[0],
-                                   display->bg_color[1],
-                                   display->bg_color[2],
-                                   display->bg_color[3]);
-        } else {
-            SDL_SetRenderDrawColor(renderer,
-                                   display->fg_color[0],
-                                   display->fg_color[1],
-                                   display->fg_color[2],
-                                   display->fg_color[3]);
-        }
-
-        SDL_RenderDrawPoint(renderer, x, y);
+        pixels[i] = display->buffer[i] ? fg_col : bg_col;
     }
+
+    if (SDL_UpdateTexture(texture, NULL, pixels, 64 * sizeof(uint32_t)) != 0) {
+        SDL_Log("update_display: %s\n", SDL_GetError());
+        return -1;
+    }
+
+    if (SDL_RenderCopy(renderer, texture, NULL, NULL) != 0) {
+        SDL_Log("update_display: %s\n", SDL_GetError());
+        return -1;
+    }
+
+    return 0;
+}
+
+int clear_display(struct Display *display, SDL_Renderer *renderer) {
+    SDL_SetRenderDrawColor(renderer,
+                           display->bg_color[0],
+                           display->bg_color[1],
+                           display->bg_color[2],
+                           display->bg_color[3]);
+
+    SDL_RenderClear(renderer);
+
+    for (int i = 0; i < 2048; i++) {
+        display->buffer[i] = 0;
+    }
+
+    return 0;
+}
+
+int final_cleanup(SDL_Window *window, SDL_Renderer *renderer, SDL_Texture *texture) {
+    SDL_DestroyTexture(texture);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
 
     return 0;
 }

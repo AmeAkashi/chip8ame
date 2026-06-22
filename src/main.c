@@ -12,7 +12,7 @@ int main(int argc, char *argv[]) {
 
     printf("The filepath entered is: %s\n", filepath);
 
-    Chip8 chip8 = {.pc = 0x200, .sp = 15};
+    struct Chip8 chip8 = {.pc = 0x200, .sp = 15};
 
     if (read_rom(filepath, &chip8)) {
         return 2;
@@ -21,11 +21,11 @@ int main(int argc, char *argv[]) {
     load_font(&chip8);
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
-        SDL_Log("Could not initialize SDL subsystems\n%s\n", SDL_GetError());
+        SDL_Log("Could not initialize SDL subsystems: %s\n", SDL_GetError());
         return 3;
     }
 
-    Display_State display = {
+    struct Display display = {
         .buffer = {0},
         .width = 64,
         .height = 32,
@@ -42,7 +42,7 @@ int main(int argc, char *argv[]) {
                                           0);
     
     if (window == NULL) {
-        SDL_Log("Failed to create SDL window\n%s\n", SDL_GetError());
+        SDL_Log("Failed to create SDL window: %s\n", SDL_GetError());
         SDL_Quit();
         return 3;
     }
@@ -50,7 +50,7 @@ int main(int argc, char *argv[]) {
     SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
 
     if (renderer == NULL) {
-        SDL_Log("Failed to create SDL renderer\n%s\n", SDL_GetError());
+        SDL_Log("Failed to create SDL renderer: %s\n", SDL_GetError());
         SDL_DestroyWindow(window);
         SDL_Quit();
         return 3;
@@ -58,25 +58,33 @@ int main(int argc, char *argv[]) {
 
     SDL_RenderSetLogicalSize(renderer, display.width, display.height);
 
-    /* SDL_SetRenderDrawColor(renderer, 
-                           display.bg_color[0],
-                           display.bg_color[1],
-                           display.bg_color[2],
-                           display.bg_color[3]);
+    SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, display.width, display.height);
 
-    SDL_RenderClear(renderer); */
+    if (texture == NULL) {
+        SDL_Log("Failed to create SDL texture: %s\n", SDL_GetError());
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 3;
+    }
 
-    while (1) {
+    enum Emulator_State emu_state = RUNNING;
+
+    while (emu_state != QUIT) {
         SDL_Event event;
 
         int iteration = 0;
 
         while (iteration < 17) {
-            if (chip8_cycle(&chip8, &display, renderer)) {
-                SDL_DestroyRenderer(renderer);
-                SDL_DestroyWindow(window);
-                SDL_Quit();
-                return 0;
+            int result = chip8_cycle(&chip8, &display, renderer, texture);
+            if (result == 1) {
+                final_cleanup(window, renderer, texture);
+                return 4;
+            }
+
+            if (result == 2) {
+                final_cleanup(window, renderer, texture);
+                return 3;
             }
 
             iteration++;
@@ -85,30 +93,38 @@ int main(int argc, char *argv[]) {
         while (SDL_PollEvent(&event)) {
             switch (event.type) {
                 case SDL_QUIT:
-                    SDL_DestroyRenderer(renderer);
-                    SDL_DestroyWindow(window);
-                    SDL_Quit();
-                    return 0;
+                    emu_state = QUIT;
+                    break;
 
                 case SDL_WINDOWEVENT:
-                if (event.window.event == SDL_WINDOWEVENT_EXPOSED ||
-                    event.window.event == SDL_WINDOWEVENT_RESTORED ||
-                    event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
-                        update_display(&display, renderer);
+                    if (event.window.event == SDL_WINDOWEVENT_EXPOSED ||
+                        event.window.event == SDL_WINDOWEVENT_RESTORED ||
+                        event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+                        if (update_display(&display, renderer, texture) != 0) {
+                            final_cleanup(window, renderer, texture);
+                            return 3;
+                        }
                     }
+                    break;
 
                 default:
                     break;
             }
+
+            if (emu_state == QUIT) {
+                break;
+            }
+        }
+
+        if (emu_state == QUIT) {
+            break;
         }
 
         SDL_RenderPresent(renderer);
         
     }
 
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroyWindow(window);
-    SDL_Quit();
+    final_cleanup(window, renderer, texture);
 
     return 0;
 }
