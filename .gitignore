@@ -1,0 +1,11 @@
+*.o
+*.obj
+*.lib
+*.exe
+*.out
+bin/debug/*
+bin/release/*
+compile_commands.json
+test_roms/*
+gmon.out
+!.gitkeep
