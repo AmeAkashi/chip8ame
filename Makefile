@@ -1,10 +1,12 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -iquote include -O2
-DBGFLAGS = -Wall -Wextra -iquote include -Og -g -pg
+CFLAGS = -Wall -Wextra -iquote include
+DBGFLAGS = -Og -g -pg
 
-OBJS_ := main.o chip-8.o
+SRCS := $(shell find ./src -name '*.c')
+OBJS_ := $(SRCS:./src/%.c=%.o)
 OBJS := $(addprefix obj/,$(OBJS_))
 DBGOBJS := $(addprefix obj/debug/,$(OBJS_))
+DEPS := $(OBJS:.o=.d) $(DBGOBJS:.o=.d)
 
 .PHONY : clean all release debug
 
@@ -17,25 +19,22 @@ all : bin/release/chip8ame bin/debug/chip8ame
 # Release build rules
 
 bin/release/chip8ame : $(OBJS)
-	$(CC) $(CFLAGS) -Wl,--gc-sections -s -o $@ $^ -lSDL2
+	$(CC) $(CFLAGS) -O2 -Wl,--gc-sections -s -o $@ $^ -lSDL2
 
-obj/main.o : src/main.c include/chip-8.h
-	$(CC) $(CFLAGS) -I/usr/include/SDL2 -D_REENTRANT -ffunction-sections -fdata-sections -c -o $@ $<
+obj/%.o: src/%.c
+	$(CC) $(CFLAGS) -O2 -MMD -MP -isystem /usr/include/SDL2 -D_REENTRANT -ffunction-sections -fdata-sections -c -o $@ $<
 
-obj/chip-8.o: src/chip-8.c include/chip-8.h
-	$(CC) $(CFLAGS) -I/usr/include/SDL2 -D_REENTRANT -ffunction-sections -fdata-sections -c -o $@ $<
 # Debug build rules
 
 bin/debug/chip8ame : $(DBGOBJS)
-	$(CC) $(DBGFLAGS) -o $@ $^ -lSDL2
+	$(CC) $(CFLAGS) $(DBGFLAGS) -o $@ $^ -lSDL2
 
-obj/debug/main.o : src/main.c include/chip-8.h
-	$(CC) $(DBGFLAGS) -I/usr/include/SDL2 -D_REENTRANT -c -o $@ $<
-
-obj/debug/chip-8.o: src/chip-8.c include/chip-8.h
-	$(CC) $(DBGFLAGS) -I/usr/include/SDL2 -D_REENTRANT -c -o $@ $<
+obj/debug/%.o : src/%.c
+	$(CC) $(CFLAGS) $(DBGFLAGS) -MMD -MP -isystem /usr/include/SDL2 -D_REENTRANT -c -o $@ $<
 
 # Clean all built files
 
 clean :
 	rm bin/release/chip8ame obj/*.o bin/debug/chip8ame obj/debug/*.o
+
+-include $(DEPS)

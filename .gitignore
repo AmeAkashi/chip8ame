@@ -3,6 +3,7 @@
 *.lib
 *.exe
 *.out
+*.d
 bin/debug/*
 bin/release/*
 compile_commands.json

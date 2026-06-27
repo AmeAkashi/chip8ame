@@ -258,8 +258,8 @@ int chip8_cycle(struct Chip8 *chip8, struct Display_State *display, SDL_Renderer
                 return 1;
             }
 
-            uint8_t x = chip8->V[X] % 64;
-            uint8_t y = chip8->V[Y] % 32;
+            uint8_t x = chip8->V[X] % display->width;
+            uint8_t y = chip8->V[Y] % display->height;
 
             chip8->V[0xF] = 0;
 
@@ -289,7 +289,7 @@ int chip8_cycle(struct Chip8 *chip8, struct Display_State *display, SDL_Renderer
                     break;
                 }
 
-                x = chip8->V[X] % 64;
+                x = chip8->V[X] % display->width;
             }
 
             if (update_display(display, renderer, texture) != 0) {
@@ -311,6 +311,11 @@ int chip8_cycle(struct Chip8 *chip8, struct Display_State *display, SDL_Renderer
                         chip8->pc += 2;
                     }
                     break;
+
+                default:
+                    fprintf(stderr, "Invalid opcode %.4X at address 0x%.4X\n",
+                            opcode, chip8->pc - 2);
+                    return 1;
             }
             break;
 
@@ -367,14 +372,16 @@ int chip8_cycle(struct Chip8 *chip8, struct Display_State *display, SDL_Renderer
                     break;
 
                 default:
-                    printf("Not interpreted at the moment\n");
-                    break;
+                    fprintf(stderr, "Invalid opcode %.4X at address 0x%.4X\n",
+                            opcode, chip8->pc - 2);
+                    return 1;
             }
             break;
 
         default:
-            printf("Not interpreted at the moment\n");
-            break;
+            fprintf(stderr, "Invalid opcode %.4X at address 0x%.4X\n",
+                    opcode, chip8->pc - 2);
+            return 1;
 
     }
 
@@ -382,64 +389,6 @@ int chip8_cycle(struct Chip8 *chip8, struct Display_State *display, SDL_Renderer
         fprintf(stderr, "The program counter holds invalid memory address: %.4X\n", chip8->pc);
         return 1;
     }
-
-    return 0;
-}
-
-int update_display(struct Display_State *display, SDL_Renderer *renderer, SDL_Texture *texture)
-{
-    Uint32 pixels[2048];
-    
-    Uint32 bg_col = (Uint32)display->bg_color[3] << 24 |
-        (Uint32)display->bg_color[0] << 16 |
-        (Uint32)display->bg_color[1] << 8 |
-        (Uint32)display->bg_color[2];
-
-    Uint32 fg_col = (Uint32)display->fg_color[3] << 24 |
-        (Uint32)display->fg_color[0] << 16 |
-        (Uint32)display->fg_color[1] << 8 |
-        (Uint32)display->fg_color[2];
-
-    for (int i = 0; i < 2048; i++) {
-        pixels[i] = display->buffer[i] ? fg_col : bg_col;
-    }
-
-    if (SDL_UpdateTexture(texture, NULL, pixels, 64 * sizeof(Uint32)) != 0) {
-        SDL_Log("update_display: %s\n", SDL_GetError());
-        return -1;
-    }
-
-    if (SDL_RenderCopy(renderer, texture, NULL, NULL) != 0) {
-        SDL_Log("update_display: %s\n", SDL_GetError());
-        return -1;
-    }
-
-    return 0;
-}
-
-int clear_display(struct Display_State *display, SDL_Renderer *renderer)
-{
-    SDL_SetRenderDrawColor(renderer,
-                           display->bg_color[0],
-                           display->bg_color[1],
-                           display->bg_color[2],
-                           display->bg_color[3]);
-
-    SDL_RenderClear(renderer);
-
-    for (int i = 0; i < 2048; i++) {
-        display->buffer[i] = 0;
-    }
-
-    return 0;
-}
-
-int final_cleanup(SDL_Window *window, SDL_Renderer *renderer, SDL_Texture *texture)
-{
-    SDL_DestroyTexture(texture);
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroyWindow(window);
-    SDL_Quit();
 
     return 0;
 }
