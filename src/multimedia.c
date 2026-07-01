@@ -1,6 +1,9 @@
+#include <math.h>
 #include "multimedia.h"
 
-int initialize_SDL_context(struct Media *media, struct Display_State *display)
+int initialize_SDL_context(struct Media *media,
+                           struct Display_State *display,
+                           struct Audio_State *state)
 {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
         SDL_Log("Could not initialize SDL subsystems: %s\n", SDL_GetError());
@@ -44,6 +47,27 @@ int initialize_SDL_context(struct Media *media, struct Display_State *display)
         return -1;
     }
 
+    SDL_AudioSpec desired_spec = {
+        .freq = 44100,
+        .format = AUDIO_S16,
+        .samples = 1024,
+        .channels = 1,
+        .callback = audio_callback,
+        .userdata = state,
+    };
+    
+    media->audio_device_id = SDL_OpenAudioDevice(NULL, 0, &desired_spec,
+                                                &state->obtained_spec, 0);
+
+    if (media->audio_device_id == 0) {
+        SDL_Log("Failed to open audio device: %s\n", SDL_GetError());
+        SDL_DestroyTexture(media->texture);
+        SDL_DestroyRenderer(media->renderer);
+        SDL_DestroyWindow(media->window);
+        SDL_Quit();
+        return -1;
+    }
+
     return 0;
 }
 
@@ -53,18 +77,8 @@ int update_display(struct Display_State *display,
 {
     Uint32 pixels[DISPLAY_BUFFER_SIZE];
     
-    Uint32 bg_col = (Uint32)display->bg_color[3] << 24 |
-        (Uint32)display->bg_color[0] << 16 |
-        (Uint32)display->bg_color[1] << 8 |
-        (Uint32)display->bg_color[2];
-
-    Uint32 fg_col = (Uint32)display->fg_color[3] << 24 |
-        (Uint32)display->fg_color[0] << 16 |
-        (Uint32)display->fg_color[1] << 8 |
-        (Uint32)display->fg_color[2];
-
     for (int i = 0; i < DISPLAY_BUFFER_SIZE; i++) {
-        pixels[i] = display->buffer[i] ? fg_col : bg_col;
+        pixels[i] = display->buffer[i] ? display->fg_color : display->bg_color;
     }
 
     if (SDL_UpdateTexture(texture, NULL, pixels, display->width * sizeof(Uint32)) != 0) {
@@ -82,12 +96,12 @@ int update_display(struct Display_State *display,
 
 int clear_display(struct Display_State *display, SDL_Renderer *renderer)
 {
-    SDL_SetRenderDrawColor(renderer,
-                           display->bg_color[0],
-                           display->bg_color[1],
-                           display->bg_color[2],
-                           display->bg_color[3]);
+    Uint8 a = display->bg_color >> 24 & 0xFF;
+    Uint8 r = display->bg_color >> 16 & 0xFF;
+    Uint8 g = display->bg_color >> 8 & 0xFF;
+    Uint8 b = display->bg_color & 0xFF;
 
+    SDL_SetRenderDrawColor(renderer, r, g, b, a);
     SDL_RenderClear(renderer);
 
     for (int i = 0; i < DISPLAY_BUFFER_SIZE; i++) {
@@ -97,8 +111,25 @@ int clear_display(struct Display_State *display, SDL_Renderer *renderer)
     return 0;
 }
 
+void audio_callback(void *userdata, Uint8 *stream, int len) {
+    struct Audio_State *state = (struct Audio_State *)userdata;
+
+    Sint16 *buffer = (Sint16 *)stream;
+    int samples = len / sizeof(Sint16);
+
+    double period = state->obtained_spec.freq / state->frequency;
+    state->index = state->index % (int) period;
+
+    for (int i = 0; i < samples; i++) {
+        buffer[i] = (Sint16) (5000 * sin(2 * M_PI * (1 / period) * state->index));
+        state->index++;
+    }
+
+}
+
 int final_cleanup(struct Media *media)
 {
+    SDL_CloseAudioDevice(media->audio_device_id);
     SDL_DestroyTexture(media->texture);
     SDL_DestroyRenderer(media->renderer);
     SDL_DestroyWindow(media->window);

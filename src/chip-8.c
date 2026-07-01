@@ -44,7 +44,7 @@ int read_rom(char *filepath, struct Chip8 *chip8)
                               sizeof(char), (size_t)file_size, fp);
 
     if (bytes_read != (size_t)file_size) {
-        if (feof(fp) == 0) {
+        if (!feof(fp)) {
             fprintf(stderr, "Error while reading the ROM file\n");
             fclose(fp);
             return READ_ERROR;
@@ -296,7 +296,7 @@ int chip8_cycle(struct Chip8 *chip8,
                 x = chip8->V[X] % display->width;
             }
 
-            if (update_display(display, renderer, texture) != 0) {
+            if (update_display(display, renderer, texture)) {
                 return SDL2_ERROR;
             }
 
@@ -425,7 +425,7 @@ int emulation_loop(struct Chip8 *chip8,
                         event.window.event == SDL_WINDOWEVENT_RESTORED ||
                         event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
                         if (update_display(display, media->renderer,
-                                           media->texture) != 0) {
+                                           media->texture)) {
                             return SDL2_ERROR;
                         }
                     }
@@ -604,7 +604,7 @@ int emulation_loop(struct Chip8 *chip8,
             while (iteration < 16) {
                 int result = chip8_cycle(chip8, display, media->renderer,
                                          media->texture);
-                if (result != 0) {
+                if (result) {
                     return result;
                 }
 
@@ -617,14 +617,19 @@ int emulation_loop(struct Chip8 *chip8,
         double delta = (double)(current - prev) * 1000 /
             (double)SDL_GetPerformanceFrequency();
 
-        SDL_Delay(16.667 - delta);
+        if (delta < 16.667) {
+            SDL_Delay(16.667 - delta);
+        }
 
         if (chip8->delay_timer > 0) {
             chip8->delay_timer--;
         }
 
         if (chip8->sound_timer > 0) {
+            SDL_PauseAudioDevice(media->audio_device_id, 0);
             chip8->sound_timer--;
+        } else {
+            SDL_PauseAudioDevice(media->audio_device_id, 1);
         }
 
         SDL_RenderPresent(media->renderer);

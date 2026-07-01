@@ -12,24 +12,35 @@ struct Media {
     SDL_Window *window;
     SDL_Renderer *renderer;
     SDL_Texture *texture;
+    SDL_AudioDeviceID audio_device_id;
 };
 
 struct Display_State {
-    int width;
-    int height;
-    int upscale_factor;
+    Uint32 bg_color;
+    Uint32 fg_color;
+    uint16_t width;
+    uint16_t height;
+    uint16_t upscale_factor;
     uint8_t buffer[DISPLAY_BUFFER_SIZE];
-    Uint8 bg_color[4];
-    Uint8 fg_color[4];
 };
 
-int initialize_SDL_context(struct Media *media, struct Display_State *display);
+struct Audio_State {
+    SDL_AudioSpec obtained_spec;
+    double frequency;
+    int index;
+};
+
+int initialize_SDL_context(struct Media *media,
+                           struct Display_State *display,
+                           struct Audio_State *state);
 
 int update_display(struct Display_State *display,
                    SDL_Renderer *renderer,
                    SDL_Texture *texture);
 
 int clear_display(struct Display_State *display, SDL_Renderer *renderer);
+
+void audio_callback(void *userdata, Uint8 *stream, int len);
 
 int final_cleanup(struct Media *media);
 
