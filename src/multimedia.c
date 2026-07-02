@@ -118,10 +118,10 @@ void audio_callback(void *userdata, Uint8 *stream, int len) {
     int samples = len / sizeof(Sint16);
 
     double period = state->obtained_spec.freq / state->frequency;
-    state->index = state->index % (int) period;
+    state->index = state->index % (int)period;
 
     for (int i = 0; i < samples; i++) {
-        buffer[i] = (Sint16) (5000 * sin(2 * M_PI * (1 / period) * state->index));
+        buffer[i] = (Sint16)(5000 * sin(2 * M_PI * (1 / period) * state->index));
         state->index++;
     }
 

@@ -252,7 +252,6 @@ int chip8_cycle(struct Chip8 *chip8,
             break;
         
         case 0xC:
-            srand(time(NULL));
             chip8->V[X] = (uint8_t)(rand() % 256) & NN;
             break;
 
@@ -402,6 +401,7 @@ int emulation_loop(struct Chip8 *chip8,
                    struct Display_State *display,
                    struct Media *media)
 {
+    srand(time(NULL));
     enum Emulator_State emu_state = RUNNING;
 
     Uint64 current = SDL_GetPerformanceCounter();
@@ -635,12 +635,12 @@ int emulation_loop(struct Chip8 *chip8,
         SDL_RenderPresent(media->renderer);
         
         current = SDL_GetPerformanceCounter();
-        delta = (double)(current - prev) * 1000 /
+        /* delta = (double)(current - prev) * 1000 /
             (double)SDL_GetPerformanceFrequency();
         
         double fps = 1000/delta;
         
-        printf("FPS: %.2f\n", fps);
+        printf("FPS: %.2f\n", fps); */
     }
 
     return 0;
